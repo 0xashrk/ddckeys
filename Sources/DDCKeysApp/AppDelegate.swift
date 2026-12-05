@@ -17,12 +17,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private let hotKeys = HotKeys()
     private var config = Config()
+    private let configPath = Config.defaultURL.path
     private var configStamp: FileStamp?
     /// Brightness keys (true = up) whose key-down was swallowed, so their key-up is too.
     private var swallowed: Set<Bool> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        configStamp = FileStamp(path: Config.defaultURL.path)
+        configStamp = FileStamp(path: configPath)
         reloadConfig()
         displays.onChange = { [unowned self] in brightness.forgetLevels() }
         displays.start()
@@ -69,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func watchConfig() {
         let timer = Timer(timeInterval: 2, repeats: true) { [unowned self] _ in
             MainActor.assumeIsolated {
-                let stamp = FileStamp(path: Config.defaultURL.path)
+                let stamp = FileStamp(path: configPath)
                 guard stamp != configStamp else { return }
                 configStamp = stamp
                 reloadConfig()

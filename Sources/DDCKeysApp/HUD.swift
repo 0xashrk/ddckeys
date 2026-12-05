@@ -1,7 +1,8 @@
 import AppKit
 
 /// The XPC interface of OSDUIHelper, the process that draws macOS's classic brightness and volume HUD.
-/// Not private: casting the XPC proxy to a private @objc protocol crashes in release builds.
+/// Internal on purpose: while it was private, casting the XPC proxy to it crashed the release build
+/// (null type metadata).
 @objc(OSDUIHelperProtocol)
 protocol OSDUIHelper {
     func showImage(
@@ -11,10 +12,10 @@ protocol OSDUIHelper {
 
 /// Shows the classic macOS brightness HUD on a given display.
 ///
-/// It talks to OSDUIHelper over XPC, as the private OSDManager class did until macOS 26. Since
-/// macOS 26, OSDManager forwards to Control Center, which ignores the level and the display, so
-/// MonitorControl 4.4 switched to this connection too. When OSDUIHelper cannot be reached, a
-/// look-alike panel is drawn instead.
+/// It talks to OSDUIHelper over XPC. The private OSDManager class used to forward to it, but
+/// since macOS 26 OSDManager no longer shows the level it is given, so MonitorControl 4.4
+/// switched to this connection too. When OSDUIHelper cannot be reached, a look-alike panel is
+/// drawn instead.
 @MainActor
 final class HUD {
     private var connection: NSXPCConnection?

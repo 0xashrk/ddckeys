@@ -8,23 +8,25 @@ final class DisplayRegistry {
     /// Called when displays may have changed, so cached levels can be dropped.
     var onChange: (() -> Void)?
     private let queue: DispatchQueue
-    private var pendingRefresh: DispatchWorkItem?
+    private var pendingScan: DispatchWorkItem?
+    /// Scans in a row while some external display still has no DDC channel.
+    private static let maxScans = 4
 
     init(queue: DispatchQueue) {
         self.queue = queue
     }
 
     func start() {
-        refresh()
+        scan(attempt: 1)
         CGDisplayRegisterReconfigurationCallback({ _, flags, userInfo in
             guard !flags.contains(.beginConfigurationFlag), let userInfo else { return }
             let registry = Unmanaged<DisplayRegistry>.fromOpaque(userInfo).takeUnretainedValue()
-            DispatchQueue.main.async { registry.scheduleRefresh() }
+            DispatchQueue.main.async { registry.displaysChanged() }
         }, Unmanaged.passUnretained(self).toOpaque())
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [unowned self] _ in
-                MainActor.assumeIsolated { scheduleRefresh() }
+                MainActor.assumeIsolated { displaysChanged() }
             }
         }
     }
@@ -34,15 +36,19 @@ final class DisplayRegistry {
     }
 
     /// Display changes come in bursts and DDC needs a moment after wake, so wait for quiet.
-    private func scheduleRefresh() {
+    private func displaysChanged() {
         onChange?()
-        pendingRefresh?.cancel()
-        let refresh = DispatchWorkItem { [unowned self] in self.refresh() }
-        pendingRefresh = refresh
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: refresh)
+        scheduleScan(after: 1.5, attempt: 1)
     }
 
-    private func refresh() {
+    private func scheduleScan(after seconds: Double, attempt: Int) {
+        pendingScan?.cancel()
+        let scan = DispatchWorkItem { [unowned self] in self.scan(attempt: attempt) }
+        pendingScan = scan
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: scan)
+    }
+
+    private func scan(attempt: Int) {
         queue.async { [unowned self] in
             let found = DisplayLocator.externalDisplays()
             DispatchQueue.main.async {
@@ -50,6 +56,10 @@ final class DisplayRegistry {
                 self.onChange?()
                 let names = found.map { "\($0.name) (\($0.ddc == nil ? "no DDC" : "DDC"))" }.joined(separator: ", ")
                 log.info("External displays: \(names.isEmpty ? "none" : names, privacy: .public)")
+                // A display's DDC service can appear after the display itself, as after wake.
+                if found.contains(where: { $0.ddc == nil }), attempt < Self.maxScans {
+                    self.scheduleScan(after: 2, attempt: attempt + 1)
+                }
             }
         }
     }
