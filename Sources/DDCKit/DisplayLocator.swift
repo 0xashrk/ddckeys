@@ -83,6 +83,23 @@ public enum DisplayLocator {
         else { return [] }
         defer { IOObjectRelease(iterator) }
 
+        // The registry can change during the walk, for example while an app starts up or a
+        // display wakes. IOKit then invalidates the iterator and the walk ends early, so walk again.
+        var attempt = 1
+        while true {
+            let result = scan(iterator)
+            if IOIteratorIsValid(iterator) != 0 || attempt == maxScanAttempts { return result }
+            for candidate in result {
+                if let service = candidate.service { IOObjectRelease(service) }
+            }
+            IOIteratorReset(iterator)
+            attempt += 1
+        }
+    }
+
+    private static let maxScanAttempts = 5
+
+    private static func scan(_ iterator: io_iterator_t) -> [Candidate] {
         var result: [Candidate] = []
         var pending: ProductAttributes?
         while case let entry = IOIteratorNext(iterator), entry != 0 {
