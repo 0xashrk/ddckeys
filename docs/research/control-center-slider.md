@@ -26,7 +26,7 @@ Apple's Studio Display has both. The slider then sends brightness to that HID de
 
 | # | Route | Native? | Safety | Effort |
 |---|---|---|---|---|
-| 1 | HDR mode on the Dell (**pending test**) | Should be the real Control Center slider, but it dims SDR content in software, not over DDC. | Safe; one System Settings switch | None |
+| 1 | HDR mode on the Dell (**tested: does not work**) | macOS reports the Dell as not HDR-capable (`HDRsupported=0`), so HDR mode can't be turned on and the slider stays disabled. | — | — |
 | 2 | ddckeys menu-bar slider in Control Center style, plus the native HUD it already shows | Looks native; it is not the system slider | Safe | Small |
 | 3 | ddckeys Control Center control (buttons or toggle only; macOS 27 has no slider control) | Lives in Control Center, but no slider | Safe | Medium (needs a widget extension target) |
 | 4 | Small USB microcontroller that acts as a "Monitor Control" HID device, plus the ContainerID, with ddckeys forwarding slider changes over DDC | Fully native: slider, keys and HUD | Safe; no entitlement, no SIP change | High, untested |
@@ -35,7 +35,7 @@ Apple's Studio Display has both. The slider then sends brightness to that HID de
 
 Routes Ash ruled out: requesting the entitlement from Apple, and turning off SIP/AMFI. Both are covered briefly at the end for completeness.
 
-**Still pending:** the HDR-mode test and the final check that the Dell is back to its real EDID at 3440×1440@165. Ash locked the Mac mid-test and the monitor went off. Both checks are one command each; see "Handover" below.
+**Results (5 Dec, 14:31):** the Dell is back to its real EDID at 3440×1440@165 Hz with DDC working, and the HDR test failed: macOS treats the Dell as not HDR-capable, so HDR mode never turned on and the slider stayed disabled. See "Test 2" and "Restore and final state".
 
 ---
 
@@ -230,7 +230,15 @@ WindowServer log at apply time:
 
 ### Test 2: HDR mode
 
-**Pending; not run.** The Dell was off when this was written.
+**Ran on 5 Dec at 14:31. Result: no slider.** **[verified]**
+
+- Before and after `SLSDisplaySetHDRModeEnabled(dell, true)`: `HDRsupported=0 HDRenabled=0 DSCanChange=0 DSGet r=1000 b=-1`. macOS does not consider the Dell HDR-capable on this connection, so HDR mode never turned on, and `DisplayServicesCanChangeBrightness` stayed 0.
+- DDC luminance still works: wrote 16, read back 16, then restored 6.
+- HDR off and the final mode: 3440×1440 @ 165 Hz (mode id 88).
+
+Why macOS thinks the Dell can't do HDR is not investigated here. Possible causes: the monitor's own Smart HDR setting, or what its EDID advertises over this USB-C to DisplayPort link. **[inference]**
+
+The original reasoning for the test:
 
 Why it is worth running:
 
@@ -263,7 +271,9 @@ If step 5 works, ddckeys could forward HDR-slider moves to DDC. Two problems rem
 
 ### Restore and final state
 
-**Pending.** At the lock (01:57:12) the virtual EDID with the ContainerID was still applied. A session-only 100 Hz mode had been requested about 1 s after the lock. The monitor's luminance was never written; TrueToneResearch last read 0x14=5, gains 100/100/100, luminance 0, contrast 75.
+**Done on 5 Dec at 14:31.** `restore-watch.sh` reported `EDID == original` with no ContainerID, the mode is back at 3440×1440 @ 165 Hz, and `ddckeys list` shows the AW3423DWF with DDC. **[verified]** The virtual EDID did not survive the monitor going off: by the time the monitor came back, the EDID was already the original. The 100 Hz session mode did survive and was restored to 165 Hz.
+
+Earlier state: at the lock (01:57:12) the virtual EDID with the ContainerID was still applied. A session-only 100 Hz mode had been requested about 1 s after the lock. The monitor's luminance was never written; TrueToneResearch last read 0x14=5, gains 100/100/100, luminance 0, contrast 75.
 
 Whether the virtual EDID survives the monitor going off is unknown. Candela re-applies its EDID after reconnects ("VirtualEDIDKeeper"), which suggests it does not. **[inference]**
 
