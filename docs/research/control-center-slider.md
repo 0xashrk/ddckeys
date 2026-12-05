@@ -275,7 +275,7 @@ If step 5 works, ddckeys could forward HDR-slider moves to DDC. Two problems rem
 
 Earlier state: at the lock (01:57:12) the virtual EDID with the ContainerID was still applied. A session-only 100 Hz mode had been requested about 1 s after the lock. The monitor's luminance was never written; TrueToneResearch last read 0x14=5, gains 100/100/100, luminance 0, contrast 75.
 
-Whether the virtual EDID survives the monitor going off is unknown. Candela re-applies its EDID after reconnects ("VirtualEDIDKeeper"), which suggests it does not. **[inference]**
+Candela re-applies its EDID after reconnects ("VirtualEDIDKeeper"), which matches what we saw: a virtual EDID does not survive the monitor going off.
 
 #### Handover
 
