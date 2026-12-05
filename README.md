@@ -156,6 +156,12 @@ The app checks the file every two seconds and reloads it when it changes. If the
   log stream --level debug --predicate 'subsystem == "dev.ashrk.ddckeys"'
   ```
 
+## Monitor settings guide
+
+[docs/displays/AW3423DWF.md](docs/displays/AW3423DWF.md#the-monitors-own-settings-in-plain-terms) explains, in plain terms, every main setting in the Dell Alienware AW3423DWF's own menu: preset modes, Creator mode, Smart HDR, AlienVision, Dark Stabilizer, Response Time, Source Tone Map, Console Mode, AlienFX lighting, the power button LED and OLED care. For each one it says whether ddckeys can change it yet.
+
+Today ddckeys can change brightness, contrast, colour temperature, the red/green/blue gains, headphone volume, input and power. The other settings use Dell codes that are not documented and are not mapped yet.
+
 ## Display profiles
 
 [profiles/README.md](profiles/README.md) has an opinionated ICC profile for the AW3423DWF. It uses the primaries from the monitor's EDID, an exact D65 white point, and gamma 2.2 instead of the gamma 1.96 that macOS assumes. `profiles/make_icc.py` builds such a profile for any display from its chromaticities.
