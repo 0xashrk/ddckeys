@@ -35,7 +35,7 @@ This downloads the latest release, puts `DDCKeys.app` in Applications, adds the 
 4. Optional, for the command line:
 
    ```sh
-   ln -sf /Applications/DDCKeys.app/Contents/MacOS/ddckeys /opt/homebrew/bin/ddckeys
+   ln -sf /Applications/DDCKeys.app/Contents/Helpers/ddckeys /opt/homebrew/bin/ddckeys
    ```
 
    Use `/usr/local/bin` instead of `/opt/homebrew/bin` if you don't use Homebrew.

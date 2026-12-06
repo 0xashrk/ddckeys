@@ -44,7 +44,7 @@ if [[ -z $cli_dir ]]; then
   cli_dir=$HOME/.local/bin
   mkdir -p "$cli_dir"
 fi
-ln -sf /Applications/DDCKeys.app/Contents/MacOS/ddckeys "$cli_dir/ddckeys"
+ln -sf /Applications/DDCKeys.app/Contents/Helpers/ddckeys "$cli_dir/ddckeys"
 
 open /Applications/DDCKeys.app
 
