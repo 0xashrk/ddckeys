@@ -12,11 +12,48 @@ ddckeys runs as a background agent with no Dock or menu bar icon. It replaces Mo
 
 ## Requirements
 
-- A Mac with Apple Silicon, on macOS 14 or later
-- Xcode 16 or later, or its command line tools
+- A Mac with Apple Silicon (M1 or later), on macOS 14 or later
 - A monitor with DDC/CI turned on in its own menu. Some docks, DisplayLink adapters and Mac HDMI ports do not pass DDC; `ddckeys list` then shows `no DDC` for the display.
 
 ## Install
+
+### The easy way: one command
+
+Open Terminal and paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/0xashrk/ddckeys/main/scripts/install.sh | bash
+```
+
+This downloads the latest release, puts `DDCKeys.app` in Applications, adds the `ddckeys` command, and starts the app. Run the same command again to update.
+
+### Or download it yourself
+
+1. Download `DDCKeys-<version>.zip` from the [latest release](https://github.com/0xashrk/ddckeys/releases/latest) and double-click it to unzip.
+2. Drag `DDCKeys.app` into your Applications folder and open it.
+3. macOS says it can't check the app for malicious software, because it is not notarised by Apple. Click **Done**, then go to System Settings → Privacy & Security, scroll down and click **Open Anyway** next to DDCKeys.
+4. Optional, for the command line:
+
+   ```sh
+   ln -sf /Applications/DDCKeys.app/Contents/MacOS/ddckeys /opt/homebrew/bin/ddckeys
+   ```
+
+   Use `/usr/local/bin` instead of `/opt/homebrew/bin` if you don't use Homebrew.
+
+### Allow Accessibility
+
+The app needs Accessibility permission to see the brightness keys before macOS does.
+
+1. Open System Settings → Privacy & Security → Accessibility and turn on **DDCKeys**. On first start, macOS also asks for it.
+2. The app starts to listen within two seconds. You do not need to restart it.
+
+After an update, macOS treats the new version as a different app. If the keys stop working, remove DDCKeys from that list with the − button and turn the new one on.
+
+On its first start the app adds itself as a login item, so it runs whenever you log in. To stop that, set `"launchAtLogin": false` in the config (see below).
+
+### Build from source
+
+Needs Xcode 16 or later, or its command line tools.
 
 ```sh
 git clone https://github.com/0xashrk/ddckeys.git
@@ -24,20 +61,9 @@ cd ddckeys
 scripts/bundle.sh --install
 ```
 
-This builds `DDCKeys.app` and the `ddckeys` command, copies the app to `/Applications`, installs the command to `/opt/homebrew/bin` (or `~/.local/bin` when that is not writable), and starts the app. `scripts/bundle.sh` without `--install` only builds `build/DDCKeys.app` and `build/ddckeys`.
+This builds `DDCKeys.app` with the `ddckeys` command inside it, copies the app to `/Applications`, links the command into `/opt/homebrew/bin` (or `~/.local/bin` when that is not writable), and starts the app. Without `--install` it only builds `build/DDCKeys.app`; `--zip` also writes the release zip.
 
 The script signs the app with the identity in `DDCKEYS_SIGN_ID`. If that is not set, it uses the first "Apple Development" identity in your keychain, and with none, an ad hoc signature. A stable identity keeps the Accessibility permission across rebuilds; an ad hoc signature changes with every build, so macOS asks again.
-
-On its first start the app adds itself as a login item. To stop that, set `"launchAtLogin": false` in the config (see below).
-
-### Allow Accessibility
-
-The app needs Accessibility permission to see the brightness keys before macOS does.
-
-1. On first start, macOS asks for it. Open System Settings → Privacy & Security → Accessibility and turn on DDCKeys.
-2. The app starts to listen within two seconds. You do not need to restart it.
-
-If you rebuilt with an ad hoc signature and the keys stop working, remove DDCKeys from that list with the − button, then add it again.
 
 ### MonitorControl
 
@@ -181,6 +207,10 @@ scripts/bundle.sh
 | `DDCKeysCore` | Config, presets, brightness steps, hotkey parsing, display choice |
 | `ddckeys` | The command-line tool |
 | `DDCKeysApp` | The background agent: event tap, HUD, hotkeys, login item |
+
+### Releasing
+
+Push a version tag, such as `git tag v0.2.0 && git push origin v0.2.0`. The Release workflow runs the tests, builds `DDCKeys-<version>.zip` with an ad hoc signature, and publishes it as a GitHub release, which the install command picks up.
 
 ## Uninstall
 
