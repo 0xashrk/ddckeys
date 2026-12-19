@@ -1,10 +1,14 @@
 import AppKit
 
-/// An event tap that sees brightness keys before macOS acts on them. Needs Accessibility.
+/// An event tap that sees brightness and volume keys before macOS acts on them. Needs Accessibility.
 @MainActor
 final class KeyTap {
-    /// `up` is the brightness-up key; `pressed` is false on key-up. Returns true to swallow.
-    typealias Handler = (_ up: Bool, _ pressed: Bool, _ flags: CGEventFlags) -> Bool
+    enum Key: Hashable {
+        case brightnessUp, brightnessDown, volumeUp, volumeDown, mute
+    }
+
+    /// `pressed` is false on key-up. Returns true to swallow.
+    typealias Handler = (_ key: Key, _ pressed: Bool, _ flags: CGEventFlags) -> Bool
 
     private let handler: Handler
     private var port: CFMachPort?
@@ -13,10 +17,12 @@ final class KeyTap {
     private static let systemDefined: UInt32 = 14
     /// NX_SUBTYPE_AUX_CONTROL_BUTTONS.
     private static let auxControlButtons: Int16 = 8
-    /// NX_KEYTYPE_BRIGHTNESS_UP and NX_KEYTYPE_BRIGHTNESS_DOWN.
-    private static let brightnessUp = 2, brightnessDown = 3
-    /// Some keyboards send brightness as plain key codes instead.
-    private static let brightnessUpKeyCode: Int64 = 144, brightnessDownKeyCode: Int64 = 145
+    /// NX_KEYTYPE_SOUND_UP, SOUND_DOWN, BRIGHTNESS_UP, BRIGHTNESS_DOWN and MUTE.
+    private static let auxKeys: [Int: Key] = [0: .volumeUp, 1: .volumeDown, 2: .brightnessUp, 3: .brightnessDown, 7: .mute]
+    /// Some keyboards send these as plain key codes instead.
+    private static let keyCodes: [Int64: Key] = [
+        144: .brightnessUp, 145: .brightnessDown, 72: .volumeUp, 73: .volumeDown, 74: .mute,
+    ]
 
     init(handler: @escaping Handler) {
         self.handler = handler
@@ -49,17 +55,15 @@ final class KeyTap {
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return false
         case .keyDown, .keyUp:
-            let code = event.getIntegerValueField(.keyboardEventKeycode)
-            guard code == Self.brightnessUpKeyCode || code == Self.brightnessDownKeyCode else { return false }
-            return handler(code == Self.brightnessUpKeyCode, type == .keyDown, event.flags)
+            guard let key = Self.keyCodes[event.getIntegerValueField(.keyboardEventKeycode)] else { return false }
+            return handler(key, type == .keyDown, event.flags)
         default:
             guard type.rawValue == Self.systemDefined, let system = NSEvent(cgEvent: event),
                   system.subtype.rawValue == Self.auxControlButtons
             else { return false }
             // data1: key type in bits 16–31, key state (0x0A down, 0x0B up) in bits 8–15.
-            let keyType = (system.data1 >> 16) & 0xFFFF
-            guard keyType == Self.brightnessUp || keyType == Self.brightnessDown else { return false }
-            return handler(keyType == Self.brightnessUp, (system.data1 >> 8) & 0xFF == 0x0A, event.flags)
+            guard let key = Self.auxKeys[(system.data1 >> 16) & 0xFFFF] else { return false }
+            return handler(key, (system.data1 >> 8) & 0xFF == 0x0A, event.flags)
         }
     }
 }

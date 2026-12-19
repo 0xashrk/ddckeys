@@ -100,8 +100,8 @@ final class BrightnessController {
     }
 }
 
-/// The latest luminance waiting to be written, per display.
-private final class PendingWrites: @unchecked Sendable {
+/// The latest value waiting to be written, per display, so a burst of presses becomes one write.
+final class PendingWrites: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [CGDirectDisplayID: UInt16] = [:]
 

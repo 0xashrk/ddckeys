@@ -10,7 +10,7 @@ protocol OSDUIHelper {
         filledChiclets: UInt32, totalChiclets: UInt32, locked: Bool)
 }
 
-/// Shows the classic macOS brightness HUD on a given display.
+/// Shows the classic macOS brightness or volume HUD on a given display.
 ///
 /// It talks to OSDUIHelper over XPC. The private OSDManager class used to forward to it, but
 /// since macOS 26 OSDManager no longer shows the level it is given, so MonitorControl 4.4
@@ -22,19 +22,32 @@ final class HUD {
     private var helperMissing = false
     private lazy var panel = HUDPanel()
 
-    /// Image 1 is the brightness sun; 0x1F4 is the priority macOS's own brightness HUD uses.
-    private static let brightnessImage: Int64 = 1, priority: UInt32 = 0x1F4, fadeMilliseconds: UInt32 = 1000
+    /// OSDUIHelper image numbers, with the SF Symbol the look-alike panel draws instead.
+    enum Image: Int64 {
+        case brightness = 1, volume = 3, muted = 4
+
+        var symbol: String {
+            switch self {
+            case .brightness: "sun.max"
+            case .volume: "speaker.wave.3"
+            case .muted: "speaker.slash"
+            }
+        }
+    }
+
+    /// 0x1F4 is the priority macOS's own brightness HUD uses.
+    private static let priority: UInt32 = 0x1F4, fadeMilliseconds: UInt32 = 1000
 
     /// `chiclets` runs from 0 to 16 in quarters.
-    func show(displayID: CGDirectDisplayID, chiclets: Double) {
+    func show(displayID: CGDirectDisplayID, image: Image = .brightness, chiclets: Double) {
         let quarters = UInt32((chiclets * 4).rounded())
         if !helperMissing, let helper = helper() {
             // The HUD fills filled/total of its 16 chiclets, so 64 quarters show fine steps.
             helper.showImage(
-                Self.brightnessImage, onDisplayID: displayID, priority: Self.priority,
+                image.rawValue, onDisplayID: displayID, priority: Self.priority,
                 msecUntilFade: Self.fadeMilliseconds, filledChiclets: quarters, totalChiclets: 64, locked: false)
         } else {
-            panel.show(displayID: displayID, quarters: quarters)
+            panel.show(displayID: displayID, image: image, quarters: quarters)
         }
     }
 
@@ -57,11 +70,12 @@ final class HUD {
     }
 }
 
-/// A look-alike of the classic HUD: a sun over 16 chiclets near the bottom of the display.
+/// A look-alike of the classic HUD: a symbol over 16 chiclets near the bottom of the display.
 @MainActor
 private final class HUDPanel {
     private let window: NSPanel
     private let bar = ChicletBar(frame: NSRect(x: 20, y: 20, width: 160, height: 8))
+    private let symbol = NSImageView(frame: NSRect(x: 40, y: 52, width: 120, height: 120))
     private var hide: DispatchWorkItem?
 
     init() {
@@ -84,21 +98,20 @@ private final class HUDPanel {
         background.layer?.cornerRadius = 18
         background.layer?.masksToBounds = true
 
-        let sun = NSImageView(frame: NSRect(x: 40, y: 52, width: 120, height: 120))
-        sun.image = NSImage(systemSymbolName: "sun.max", accessibilityDescription: "Brightness")
-        sun.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 108, weight: .light)
-        sun.contentTintColor = NSColor.white.withAlphaComponent(0.7)
+        symbol.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 108, weight: .light)
+        symbol.contentTintColor = NSColor.white.withAlphaComponent(0.7)
 
-        background.addSubview(sun)
+        background.addSubview(symbol)
         background.addSubview(bar)
         window.contentView = background
     }
 
-    func show(displayID: CGDirectDisplayID, quarters: UInt32) {
+    func show(displayID: CGDirectDisplayID, image: HUD.Image, quarters: UInt32) {
         let screen = NSScreen.screens.first {
             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
         }
         guard let frame = screen?.frame else { return }
+        symbol.image = NSImage(systemSymbolName: image.symbol, accessibilityDescription: nil)
         bar.quarters = quarters
         window.setFrameOrigin(NSPoint(x: frame.midX - window.frame.width / 2, y: frame.minY + 140))
         window.alphaValue = 1

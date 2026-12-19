@@ -11,48 +11,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// All DDC I/O and display lookups run here, one at a time.
     private let ddcQueue = DispatchQueue(label: "dev.ashrk.ddckeys.ddc", qos: .userInitiated)
     private lazy var displays = DisplayRegistry(queue: ddcQueue)
-    private lazy var brightness = BrightnessController(queue: ddcQueue, hud: HUD())
-    private lazy var keyTap = KeyTap { [unowned self] up, pressed, flags in
-        brightnessKey(up: up, pressed: pressed, flags: flags)
+    private let hud = HUD()
+    private lazy var brightness = BrightnessController(queue: ddcQueue, hud: hud)
+    private lazy var volume = VolumeController(queue: ddcQueue, hud: hud)
+    private lazy var keyTap = KeyTap { [unowned self] key, pressed, flags in
+        self.key(key, pressed: pressed, flags: flags)
     }
     private let hotKeys = HotKeys()
     private var config = Config()
     private let configPath = Config.defaultURL.path
     private var configStamp: FileStamp?
-    /// Brightness keys (true = up) whose key-down was swallowed, so their key-up is too.
-    private var swallowed: Set<Bool> = []
+    /// Keys whose key-down was swallowed, so their key-up is too.
+    private var swallowed: Set<KeyTap.Key> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configStamp = FileStamp(path: configPath)
         reloadConfig()
-        displays.onChange = { [unowned self] in brightness.forgetLevels() }
+        displays.onChange = { [unowned self] in
+            brightness.forgetLevels()
+            volume.forgetLevels()
+        }
         displays.start()
         startKeyTap()
         watchConfig()
     }
 
-    // MARK: Brightness keys
+    // MARK: Brightness and volume keys
 
     /// Returns true to swallow the key.
-    private func brightnessKey(up: Bool, pressed: Bool, flags: CGEventFlags) -> Bool {
-        guard pressed else { return swallowed.remove(up) != nil }
-        guard case .step(let fine) = Brightness.keyAction(flags: flags),
-              case .external(let id) = PointerTarget.current(),
-              let ddc = displays.display(id)?.ddc
-        else {
-            swallowed.remove(up)
+    private func key(_ key: KeyTap.Key, pressed: Bool, flags: CGEventFlags) -> Bool {
+        guard pressed else { return swallowed.remove(key) != nil }
+        guard case .step(let fine) = Brightness.keyAction(flags: flags), handle(key, fine: fine) else {
+            swallowed.remove(key)
             return false
         }
-        swallowed.insert(up)
-        log.debug("Brightness \(up ? "up" : "down", privacy: .public)\(fine ? " (fine)" : "", privacy: .public) on display \(id)")
-        brightness.press(id, ddc: ddc, up: up, fine: fine)
+        swallowed.insert(key)
+        return true
+    }
+
+    /// Acts on the key; false leaves it to macOS.
+    private func handle(_ key: KeyTap.Key, fine: Bool) -> Bool {
+        switch key {
+        case .brightnessUp, .brightnessDown:
+            // Brightness follows the pointer: the display it is on.
+            guard case .external(let id) = PointerTarget.current(), let ddc = displays.display(id)?.ddc else {
+                return false
+            }
+            log.debug("Brightness \(key == .brightnessUp ? "up" : "down", privacy: .public) on display \(id)")
+            brightness.press(id, ddc: ddc, up: key == .brightnessUp, fine: fine)
+        case .volumeUp, .volumeDown, .mute:
+            // Volume follows the sound: only a monitor's speakers that macOS cannot turn up or down.
+            guard let output = AudioOutput.monitorWithoutVolume(),
+                  let display = displays.externals.first(where: { $0.name == output && $0.ddc != nil }),
+                  let ddc = display.ddc
+            else { return false }
+            let action: VolumeController.Key = key == .mute ? .mute : key == .volumeUp ? .up : .down
+            log.debug("Volume \(String(describing: action), privacy: .public) on display \(display.displayID)")
+            volume.press(display, ddc: ddc, key: action, fine: fine)
+        }
         return true
     }
 
     private func startKeyTap() {
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         if AXIsProcessTrustedWithOptions(prompt), keyTap.start() {
-            log.info("Listening for brightness keys")
+            log.info("Listening for brightness and volume keys")
             return
         }
         log.notice("Waiting for Accessibility permission")
@@ -60,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 guard AXIsProcessTrusted(), keyTap.start() else { return }
                 timer.invalidate()
-                log.info("Accessibility granted; listening for brightness keys")
+                log.info("Accessibility granted; listening for brightness and volume keys")
             }
         }
     }
@@ -90,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.info("Loaded config with \(self.config.presets.count) presets")
         brightness.steps = config.brightnessSteps
         brightness.fineDivisor = config.fineStepDivisor
+        volume.fineDivisor = config.fineStepDivisor
         hotKeys.set(config.presets.keys.sorted().compactMap { name in
             config.presets[name]?.hotkey.map { hotkey in (hotkey, { [unowned self] in applyPreset(name) }) }
         })

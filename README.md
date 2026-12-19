@@ -1,10 +1,11 @@
 # ddckeys
 
-Brightness keys for external monitors on Apple Silicon Macs, over DDC/CI.
+Brightness and volume keys for external monitors on Apple Silicon Macs, over DDC/CI.
 
 - The brightness keys change the brightness of the display under the pointer and show the macOS brightness HUD on that display.
 - When the pointer is on the built-in display, the keys work as they always do.
-- Option+Shift with a brightness key changes it in quarter steps, as macOS does.
+- Option+Shift with a brightness or volume key changes it in quarter steps, as macOS does.
+- The volume and mute keys change a monitor's own speakers (or headphone jack) when the Mac plays sound through the monitor, where macOS greys out the volume.
 - Presets write several monitor settings at once, from the command line or a global hotkey.
 - A command-line tool reads and writes any VCP control.
 
@@ -42,7 +43,7 @@ This downloads the latest release, puts `DDCKeys.app` in Applications, adds the 
 
 ### Allow Accessibility
 
-The app needs Accessibility permission to see the brightness keys before macOS does.
+The app needs Accessibility permission to see the brightness and volume keys before macOS does.
 
 1. Open System Settings → Privacy & Security → Accessibility and turn on **DDCKeys**. On first start, macOS also asks for it.
 2. The app starts to listen within two seconds. You do not need to restart it.
@@ -78,6 +79,19 @@ Quit MonitorControl and remove it from your login items. Both apps act on the br
 | Option+Brightness | macOS opens Displays settings | macOS |
 
 When an external display has no DDC, the keys go to macOS. ddckeys remembers each display's level for 10 seconds after the last key press, so the HUD shows at once. After that, it reads the level from the monitor again, in case you changed it with the monitor's own buttons.
+
+### Volume keys
+
+When the Mac plays sound through a monitor over DisplayPort or HDMI, macOS cannot change the volume: the volume keys show a crossed-out speaker. ddckeys sends those keys to the monitor instead (VCP 0x62), and shows the macOS volume HUD.
+
+| Keys | Sound output is a monitor's speakers | Any other sound output |
+|---|---|---|
+| Volume up / down | one step (1/16) | macOS |
+| Option+Shift+Volume | a quarter step | macOS |
+| Mute | sets the volume to 0; press again to return to the previous level | macOS |
+
+- The volume follows the sound, not the pointer. ddckeys finds the monitor whose name matches the sound output (System Settings → Sound → Output).
+- Some monitors, such as the Samsung S34C65xV, take volume changes but never report the current level. For those, ddckeys remembers the last level it set, per monitor. The first press on a new monitor starts from 50. If you change the volume with the monitor's own buttons, the next key press jumps back to the level ddckeys remembers.
 
 ## Command line
 
@@ -168,14 +182,14 @@ The app checks the file every two seconds and reloads it when it changes. If the
 - The command refuses to write the reset codes 0x04 (factory reset), 0x05 (reset brightness and contrast) and 0x08 (reset colour) unless you add `--force`. Presets cannot contain them.
 - `input` (0x60) switches the monitor's input. If no computer is on the new input, the screen goes black until you switch back with the monitor's buttons. `power` (0xD6) values 04 and 05 put the monitor into standby or off.
 - ddckeys does not check values against the capabilities. Use `ddckeys caps` to see the values that your monitor lists.
-- The monitor stores settings in its own memory. When you hold a brightness key, ddckeys writes only the latest level, not every step.
+- The monitor stores settings in its own memory. When you hold a brightness or volume key, ddckeys writes only the latest level, not every step.
 
 ## How it works
 
 - `DDCKit` sends DDC/CI messages over the private `IOAVService` I2C calls on Apple Silicon. It finds each external display's `DCPAVServiceProxy` in the IORegistry.
-- The app's event tap sees the brightness keys at the HID level, before event taps at the session level. It swallows a key only when the pointer is on an external display with DDC.
+- The app's event tap sees the brightness and volume keys at the HID level, before event taps at the session level. It swallows a brightness key only when the pointer is on an external display with DDC, and a volume key only when the sound goes to a monitor's speakers that macOS cannot control.
 - DDC reads and writes run one at a time on a background queue, so the keys and the HUD respond at once.
-- The HUD is the classic macOS brightness HUD, drawn by the system's `OSDUIHelper` process. The private `OSDManager` class used to forward to it, but since macOS 26 it no longer shows the level that it is given. So ddckeys talks to `OSDUIHelper` directly, as MonitorControl 4.4 does. If `OSDUIHelper` cannot be reached, ddckeys draws a look-alike.
+- The HUD is the classic macOS brightness or volume HUD, drawn by the system's `OSDUIHelper` process. The private `OSDManager` class used to forward to it, but since macOS 26 it no longer shows the level that it is given. So ddckeys talks to `OSDUIHelper` directly, as MonitorControl 4.4 does. If `OSDUIHelper` cannot be reached, ddckeys draws a look-alike.
 - Logs go to the unified log:
 
   ```sh
