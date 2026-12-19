@@ -126,6 +126,10 @@ final class VolumeController {
         queue.async { [pendingWrites] in
             while let value = pendingWrites.take(id) {
                 do {
+                    // Some monitors, such as the Samsung S34C65xV, mute themselves at volume 0 and
+                    // stay silent at any volume until told to unmute, so every audible write unmutes
+                    // first. Monitors without the mute control ignore it.
+                    if value > 0 { try? ddc.set(.audioMute, 2) }
                     try ddc.set(.volume, value)
                     log.debug("Display \(id): volume set to \(value)")
                 } catch {

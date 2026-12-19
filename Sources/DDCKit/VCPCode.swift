@@ -12,6 +12,8 @@ public struct VCPCode: Hashable, Sendable, CustomStringConvertible {
     public static let blue = VCPCode(0x1A)
     public static let input = VCPCode(0x60)
     public static let volume = VCPCode(0x62)
+    /// Audio mute: 1 mutes, 2 unmutes.
+    public static let audioMute = VCPCode(0x8D)
     public static let power = VCPCode(0xD6)
     public static let displayMode = VCPCode(0xDC)
     public static let firmware = VCPCode(0xC9)
@@ -26,6 +28,7 @@ public struct VCPCode: Hashable, Sendable, CustomStringConvertible {
         (.blue, ["blue", "b"]),
         (.input, ["input", "i"]),
         (.volume, ["volume", "v"]),
+        (.audioMute, ["mute", "audioMute", "audio-mute"]),
         (.power, ["power", "standby"]),
         (.displayMode, ["displayMode", "display-mode"]),
         (.firmware, ["firmware"]),

@@ -92,6 +92,7 @@ When the Mac plays sound through a monitor over DisplayPort or HDMI, macOS canno
 
 - The volume follows the sound, not the pointer. ddckeys finds the monitor whose name matches the sound output (System Settings → Sound → Output).
 - Some monitors, such as the Samsung S34C65xV, take volume changes but never report the current level. For those, ddckeys remembers the last level it set, per monitor. The first press on a new monitor starts from 50. If you change the volume with the monitor's own buttons, the next key press jumps back to the level ddckeys remembers.
+- Some monitors, the Samsung S34C65xV again, mute themselves when the volume reaches 0 and stay silent at any volume after that. So whenever ddckeys sets a volume above 0, it first tells the monitor to unmute (VCP 0x8D = 2). This also undoes a mute from the monitor's own buttons. If a monitor ever goes silent anyway, `ddckeys set mute 2` brings the sound back.
 
 ## Command line
 
@@ -126,7 +127,7 @@ $ ddckeys preset work
 | `presets` | Lists the presets in the config |
 | `preset <name>` | Applies a preset |
 
-A control is a name or a VCP code (`0x10` or `16`). The names are `luminance` (or `brightness`), `contrast`, `colorPreset`, `red`, `green`, `blue`, `input`, `volume`, `power`, `displayMode` and `firmware`.
+A control is a name or a VCP code (`0x10` or `16`). The names are `luminance` (or `brightness`), `contrast`, `colorPreset`, `red`, `green`, `blue`, `input`, `volume`, `mute` (1 mutes, 2 unmutes), `power`, `displayMode` and `firmware`.
 
 `--display <d>` picks the display: an index from `ddckeys list`, or a part of the name or UUID, in any case. Without it, ddckeys uses the external display under the pointer, or else the only external display with DDC.
 
